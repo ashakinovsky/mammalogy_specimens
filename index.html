@@ -86,6 +86,30 @@ body{font-family:'Source Sans 3',sans-serif;background:var(--bg3);color:var(--te
 .score-banner .pill b{color:var(--text)}
 .limitations{font-size:11px;color:var(--text3);line-height:1.6;margin-top:22px;padding-top:14px;border-top:0.5px solid var(--border)}
 .limitations summary{cursor:pointer;font-weight:600;color:var(--text2);margin-bottom:6px}
+
+.tabs{display:flex;gap:6px;margin:0 0 14px}
+.tab-btn{flex:1;padding:9px 12px;border-radius:var(--radius);border:0.5px solid var(--border2);background:var(--bg);color:var(--text2);font-family:'Source Sans 3',sans-serif;font-size:14px;font-weight:600;cursor:pointer}
+.tab-btn.active{background:var(--green);border-color:var(--green-dark);color:#fff}
+.cmp-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.cmp-check{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);cursor:pointer}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media(max-width:560px){.cmp-grid{grid-template-columns:1fr}}
+.cmp-card{border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:12px;background:var(--bg)}
+.cmp-card h3{font-size:15px;margin-bottom:8px}
+.cmp-card h3 i{font-weight:400;color:var(--text2);font-size:13px}
+.cmp-photos{display:flex;flex-wrap:wrap;gap:8px}
+.cmp-photos figure{margin:0;max-width:100%}
+.cmp-photos img{display:block;height:170px;max-width:100%;width:auto;object-fit:contain;border-radius:var(--radius);border:0.5px solid var(--border);background:var(--bg2);cursor:zoom-in}
+.cmp-photos figcaption{font-size:10px;color:var(--text3);margin-top:2px}
+.cmp-split{margin:14px 0 8px;padding:10px 14px;border-radius:var(--radius);background:var(--amber-light);font-size:14px;line-height:1.5}
+.cmp-split .shared{display:block;font-size:12px;color:var(--text2);margin-top:3px}
+.cmp-hint{margin:14px 0;padding:10px 14px;border-radius:var(--radius);background:var(--bg2);font-size:14px;color:var(--text2)}
+.cmp-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.cmp-table th,.cmp-table td{border:0.5px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+.cmp-table th{font-size:11px;text-transform:uppercase;letter-spacing:0.4px;color:var(--text3);background:var(--bg2);font-weight:600}
+.cmp-table tr.diff td{background:var(--amber-light)}
+.cmp-table tr.diff td:first-child{font-weight:600}
+.cmp-table td.sci{font-style:italic}
 </style>
 </head>
 <body>
@@ -97,6 +121,12 @@ body{font-family:'Source Sans 3',sans-serif;background:var(--bg3);color:var(--te
     <div class="disclaimer">Taxonomy, common names and continent ranges follow your mammal list spreadsheet. Station types mirror the practical format but aren&rsquo;t the real exam.</div>
   </div>
 
+  <div class="tabs">
+    <button class="tab-btn active" id="tabPractice" onclick="setMode('practice')">Practice test</button>
+    <button class="tab-btn" id="tabCompare" onclick="setMode('compare')">Compare look-alikes</button>
+  </div>
+
+  <div id="practiceView">
   <div class="section-label">Filter by lab</div>
   <div class="filter-bar" id="filterBar"></div>
 
@@ -121,6 +151,24 @@ body{font-family:'Source Sans 3',sans-serif;background:var(--bg3);color:var(--te
     <summary>What this practice test can't fully replicate</summary>
     Only species you have a photo for can appear, so anything without a photo is left out (see the list above). Photos are shown at a modest size to keep this file light, so click one to enlarge it. A few photos in your set were labeled with a question mark; those are flagged after you check a station, so double-check them against your lab. Some entries are whole groups (e.g. &ldquo;Kangaroos&rdquo; is represented by your wallaby photos), and the &ldquo;This is:&rdquo; line tells you which animal your photo actually is. Real range maps and a few one-off trivia questions from your sample test aren&rsquo;t reproduced.
   </details>
+  </div>
+
+  <div id="compareView" style="display:none">
+    <div class="cmp-row">
+      <div class="blank-group"><label>Look-alike set</label><select id="cmpPreset" onchange="cmpPresetChanged()"></select></div>
+    </div>
+    <div class="cmp-row" id="cmpPickRow">
+      <div class="blank-group"><label>Specimen A</label><select id="cmpA" onchange="cmpManual()"></select></div>
+      <div class="blank-group"><label>Specimen B</label><select id="cmpB" onchange="cmpManual()"></select></div>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-primary" onclick="cmpRandom()">🔀 Random pair from this set</button>
+      <button class="btn" onclick="cmpSwap()">⇄ Swap</button>
+      <label class="cmp-check"><input type="checkbox" id="cmpHide" onchange="cmpToggleHide()"> Hide names &amp; taxonomy (quiz myself)</label>
+      <button class="btn" id="cmpReveal" onclick="cmpReveal()" style="display:none">Reveal</button>
+    </div>
+    <div id="cmpOut"></div>
+  </div>
 </div>
 
 <script>
@@ -368,7 +416,53 @@ function buildCommonNameStation(pool){
   };
 }
 
-const SPECIAL_BUILDERS = [buildElephantRelationStation, buildPrimateRelationStation, buildOrderShareStation, buildCommonNameStation];
+// ── Look-alike groups. A group with two lists pairs one species from each list; a group with one list
+// pairs any two species from it. Only species that have a photo are ever used.
+const LOOKALIKE_GROUPS = [
+  {title:'Shrews vs. voles, lemmings & mice', sets:[["Short-tailed Shrew", "North American Least Shrew", "Eastern Pygmy Shrew", "American Water Shrew"],["Red-backed Vole", "Eastern Meadow Vole", "Bog Lemming", "Collared Lemming", "Deermouse", "Golden Mouse", "Fulvous Harvest Mouse", "House Mouse", "Meadow Jumping Mouse"]]},
+  {title:'Shrews vs. moles', sets:[["Short-tailed Shrew", "North American Least Shrew", "Eastern Pygmy Shrew", "American Water Shrew"],["Star-nosed Mole", "Hairy-tailed Mole", "Eastern Mole"]]},
+  {title:'Moles vs. pocket gophers', sets:[["Star-nosed Mole", "Hairy-tailed Mole", "Eastern Mole"],['Pocket Gopher']]},
+  {title:'Weasel-family look-alikes', sets:[["American Marten", "American Mink", "American Ermine", "Long-tailed Weasel", "Fisher", "North American River Otter"]]},
+  {title:'Squirrels & chipmunks', sets:[["Eastern Chipmunk", "Thirteen-lined Ground Squirrel", "Eastern Fox Squirrel", "Eastern Gray Squirrel", "North American Red Squirrel", "Flying Squirrel"]]},
+  {title:'Rabbits, hares & pikas', sets:[["Eastern Cottontail", "Marsh Rabbit", "Swamp Rabbit", "Snowshoe Hare", "Black-tailed Jackrabbit", "Appalachian Cottontail", "Pika"]]},
+];
+const RANK_LIST = [['subclass','Subclass'],['infraclass','Infraclass'],['superorder','Superorder'],['order','Order'],['family','Family'],['genus','Genus'],['scientific','Species']];
+// first rank (top-down) at which two species differ, ignoring ranks the list leaves blank for either one
+function splitRank(a, b){
+  for(const [k,label] of RANK_LIST){
+    if(a[k] && b[k] && normalize(a[k]) !== normalize(b[k])) return {key:k, label};
+  }
+  return null;
+}
+const FIELD_PHRASE = {name:'common name', order:'Order', family:'Family', scientific:'Genus & species'};
+function joinList(a){ return a.length <= 2 ? a.join(' and ') : a.slice(0,-1).join(', ') + ', and ' + a[a.length-1]; }
+
+function buildLookAlikeStation(pool){
+  const options = LOOKALIKE_GROUPS.map(g => {
+    const sets = g.sets.map(names => pool.filter(m => names.includes(m.name)));
+    const ok = sets.length === 2 ? (sets[0].length > 0 && sets[1].length > 0) : sets[0].length >= 2;
+    return ok ? {g, sets} : null;
+  }).filter(Boolean);
+  if(!options.length) return null;
+  const pick = byLeastUsed(options, o => Math.min(...o.sets.flat().map(m => speciesUse(m.name))))[0];
+  let pair = pick.sets.length === 2 ? [pickN(pick.sets[0],1)[0], pickN(pick.sets[1],1)[0]] : pickN(pick.sets[0],2);
+  pair = shuffle(pair);
+  pair.forEach(c => pool.splice(pool.indexOf(c),1));
+  // ask for the ranks that actually separate this pair
+  const sr = splitRank(pair[0], pair[1]);
+  let fields;
+  if(!sr || ['subclass','infraclass','superorder','order'].includes(sr.key)) fields = ['name','order','family'];
+  else if(sr.key === 'family') fields = ['name','family'];
+  else fields = (pair[0].scientific && pair[1].scientific) ? ['name','scientific'] : ['name','family'];
+  const pts = fields.length * 2;
+  return {
+    type:'standard', pts,
+    instructions:'These two specimens look alike. Give the ' + joinList(fields.map(f => FIELD_PHRASE[f])) + ' for each (' + pts + ' pts)',
+    items: pair.map(m => ({ m, fields }))
+  };
+}
+
+const SPECIAL_BUILDERS = [buildElephantRelationStation, buildPrimateRelationStation, buildOrderShareStation, buildCommonNameStation, buildLookAlikeStation];
 
 function generateStations(){
   const pool = MAMMALS.filter(m => activeLabs.has(m.lab) && m.photos.length > 0);
@@ -687,9 +781,155 @@ function renderFilterActive(){
   LABS.forEach((l,i) => btns[i+1].classList.toggle('active', activeLabs.has(l)));
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// COMPARE LOOK-ALIKES (side-by-side photos + spreadsheet taxonomy)
+// ─────────────────────────────────────────────────────────────────────────
+const cmp = { a:null, b:null, preset:0, hide:false, revealed:false };
+const CMP_ROWS = [['name','Common name'],['scientific','Genus & species'],['subclass','Subclass'],['infraclass','Infraclass'],['superorder','Superorder'],['order','Order'],['family','Family'],['continent','Continent(s)']];
+function cmpSpecies(){ return MAMMALS.filter(m => m.photos.length > 0); }
+function cmpByName(n){ return MAMMALS.find(m => m.name === n); }
+function cmpGroupSets(g){ return g.sets.map(names => MAMMALS.filter(m => names.includes(m.name) && m.photos.length > 0)); }
+function cmpGroupUsable(g){ const s = cmpGroupSets(g); return s.length === 2 ? (s[0].length > 0 && s[1].length > 0) : s[0].length >= 2; }
+
+function setMode(mode){
+  const comp = mode === 'compare';
+  document.getElementById('practiceView').style.display = comp ? 'none' : '';
+  document.getElementById('compareView').style.display = comp ? '' : 'none';
+  document.getElementById('tabPractice').classList.toggle('active', !comp);
+  document.getElementById('tabCompare').classList.toggle('active', comp);
+}
+
+function buildCompare(){
+  const ps = document.getElementById('cmpPreset');
+  ps.innerHTML = '';
+  LOOKALIKE_GROUPS.forEach((g,i) => { if(cmpGroupUsable(g)) ps.add(new Option(g.title, i)); });
+  ps.add(new Option('Custom pair (pick any two)', -1));
+  cmp.preset = parseInt(ps.options[0].value);
+  const byOrder = {};
+  cmpSpecies().forEach(m => { (byOrder[m.order] = byOrder[m.order] || []).push(m); });
+  let opts = '';
+  Object.keys(byOrder).sort().forEach(o => {
+    opts += `<optgroup label="${o}">` + byOrder[o].sort((x,y) => x.name.localeCompare(y.name)).map(m => `<option value="${m.name.replace(/"/g,'&quot;')}">${m.name}</option>`).join('') + '</optgroup>';
+  });
+  document.getElementById('cmpA').innerHTML = opts;
+  document.getElementById('cmpB').innerHTML = opts;
+  cmpRandom();
+}
+
+function cmpRandom(){
+  const g = LOOKALIKE_GROUPS[cmp.preset];
+  let a, b;
+  if(g && cmpGroupUsable(g)){
+    const sets = cmpGroupSets(g);
+    if(sets.length === 2){ a = shuffle(sets[0])[0]; b = shuffle(sets[1])[0]; }
+    else { [a,b] = shuffle(sets[0]).slice(0,2); }
+  } else {
+    [a,b] = shuffle(cmpSpecies()).slice(0,2);
+  }
+  cmp.a = a.name; cmp.b = b.name; cmp.revealed = false;
+  cmpRender();
+}
+function cmpPresetChanged(){
+  cmp.preset = parseInt(document.getElementById('cmpPreset').value);
+  if(cmp.preset >= 0) cmpRandom(); else cmpRender();
+}
+function cmpManual(){
+  cmp.a = document.getElementById('cmpA').value; cmp.b = document.getElementById('cmpB').value;
+  cmp.preset = -1; cmp.revealed = false;
+  cmpRender();
+}
+function cmpSwap(){ [cmp.a, cmp.b] = [cmp.b, cmp.a]; cmpRender(); }
+function cmpToggleHide(){ cmp.hide = document.getElementById('cmpHide').checked; cmp.revealed = false; cmpRender(); }
+function cmpReveal(){ cmp.revealed = true; cmpRender(); }
+
+function cmpVal(m, k){ return k === 'continent' ? m.continent.join(', ') : (m[k] || '—'); }
+function cmpDiffers(A, B, k){
+  if(k === 'continent') return contKey(A.continent) !== contKey(B.continent);
+  const x = A[k], y = B[k];
+  if(!x && !y) return false;
+  return normalize(x || '') !== normalize(y || '');
+}
+
+function cmpRender(){
+  const A = cmpByName(cmp.a), B = cmpByName(cmp.b);
+  const masked = cmp.hide && !cmp.revealed;
+  // controls
+  document.getElementById('cmpA').value = cmp.a;
+  document.getElementById('cmpB').value = cmp.b;
+  document.getElementById('cmpPreset').value = String(cmp.preset);
+  document.getElementById('cmpPickRow').style.display = cmp.hide ? 'none' : '';
+  document.getElementById('cmpReveal').style.display = (cmp.hide && !cmp.revealed) ? '' : 'none';
+  const out = document.getElementById('cmpOut');
+  out.innerHTML = '';
+  if(!A || !B) return;
+
+  const grid = document.createElement('div');
+  grid.className = 'cmp-grid';
+  [[A,'A'],[B,'B']].forEach(([m,letter]) => {
+    const card = document.createElement('div');
+    card.className = 'cmp-card';
+    const title = masked ? `Specimen ${letter}` : `${letter}. ${m.name}` + (m.scientific ? ` <i>${m.scientific}</i>` : '');
+    card.innerHTML = `<h3>${title}</h3>`;
+    const wrap = document.createElement('div');
+    wrap.className = 'cmp-photos';
+    m.photos.forEach(p => {
+      const fig = document.createElement('figure');
+      const img = document.createElement('img');
+      img.src = p.src; img.alt = masked ? `Specimen ${letter}` : m.name; img.title = 'Click to enlarge';
+      img.onclick = () => openLightbox(p.src);
+      fig.appendChild(img);
+      if(!masked){ const cap = document.createElement('figcaption'); cap.textContent = p.label + (p.uncertain ? ' (not sure)' : ''); fig.appendChild(cap); }
+      wrap.appendChild(fig);
+    });
+    card.appendChild(wrap);
+    grid.appendChild(card);
+  });
+  out.appendChild(grid);
+
+  if(masked){
+    const hint = document.createElement('div');
+    hint.className = 'cmp-hint';
+    hint.textContent = 'Name each specimen and work out the Order and Family for both. Where do you think these two split taxonomically? Then hit Reveal.';
+    out.appendChild(hint);
+    return;
+  }
+  if(A === B){
+    const hint = document.createElement('div');
+    hint.className = 'cmp-hint';
+    hint.textContent = 'Pick two different species to compare.';
+    out.appendChild(hint);
+    return;
+  }
+  // where do they split?
+  const sr = splitRank(A, B);
+  const shared = [];
+  for(const [k,label] of RANK_LIST){
+    if(sr && k === sr.key) break;
+    if(A[k] && B[k]) shared.push(`${label}: ${A[k]}`);
+  }
+  const split = document.createElement('div');
+  split.className = 'cmp-split';
+  split.innerHTML = sr
+    ? `<b>They split at ${sr.label}:</b> ${cmpVal(A, sr.key)} vs. ${cmpVal(B, sr.key)}` + (shared.length ? `<span class="shared">Shared: ${shared.join(' · ')}</span>` : '')
+    : 'These two match at every rank in your list.';
+  out.appendChild(split);
+
+  let rows = '';
+  CMP_ROWS.forEach(([k,label]) => {
+    if(!A[k] && !B[k] && k !== 'continent') return;
+    const d = cmpDiffers(A, B, k);
+    rows += `<tr class="${d ? 'diff' : ''}"><td>${label}</td><td class="${k==='scientific'?'sci':''}">${cmpVal(A,k)}</td><td class="${k==='scientific'?'sci':''}">${cmpVal(B,k)}</td></tr>`;
+  });
+  const tbl = document.createElement('table');
+  tbl.className = 'cmp-table';
+  tbl.innerHTML = `<tr><th></th><th>A. ${A.name}</th><th>B. ${B.name}</th></tr>${rows}`;
+  out.appendChild(tbl);
+}
+
 buildFilterBar();
 renderFilterActive();
 generateTest();
+buildCompare();
 </script>
 </body>
 </html>
