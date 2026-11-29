@@ -134,7 +134,8 @@ body{font-family:'Source Sans 3',sans-serif;background:var(--bg3);color:var(--te
   <div class="filter-bar" id="filterBar"></div>
 
   <div class="toolbar">
-    <button class="btn btn-primary" id="genBtn" onclick="generateCurrent()">🔀 Generate new practice test</button>
+    <button class="btn btn-primary" id="genBtn" onclick="generateCurrent(true)">🔀 Generate new practice test</button>
+    <button class="btn" id="groupBtn" onclick="toggleFullGrouping()" style="display:none">🗂 Group by order &amp; family</button>
     <button class="btn" onclick="gradeTest()">Grade all</button>
     <button class="btn" onclick="toggleAnswers()">Show/hide answer key</button>
   </div>
@@ -837,6 +838,7 @@ function setMode(mode){
   const full = testMode === 'full';
   document.getElementById('rotationRow').style.display = full ? 'none' : '';
   document.getElementById('missingBox').style.display = full ? 'none' : '';
+  document.getElementById('groupBtn').style.display = full ? '' : 'none';
   document.getElementById('genBtn').textContent = full ? '🔀 Reshuffle full test' : '🔀 Generate new practice test';
   document.getElementById('tabPractice').classList.toggle('active', !comp && !full);
   document.getElementById('tabFull').classList.toggle('active', !comp && full);
@@ -845,6 +847,26 @@ function setMode(mode){
 
 // One question per species (every photo you have of it is shown together), random order, 10 per station.
 // Asks for common name, Genus & species, Family and Order; any blank the spreadsheet doesn't have is left out.
+let fullOrder = 'shuffled';
+function updateGroupBtn(){
+  document.getElementById('groupBtn').innerHTML = fullOrder === 'grouped' ? '↩ Back to random order' : '🗂 Group by order &amp; family';
+}
+// Regroup keeps whatever you've already typed (matched by animal), so you can group mid-test.
+function toggleFullGrouping(){
+  const saved = {};
+  stations.forEach((st, si) => st.items.forEach((it, i) => it.fields.forEach(f => {
+    const el = document.getElementById(`s${si}_${i}_${f}`);
+    if(el && el.value) saved[it.m.name + '|' + f] = el.value;
+  })));
+  fullOrder = fullOrder === 'grouped' ? 'shuffled' : 'grouped';
+  generateFullTest();
+  stations.forEach((st, si) => st.items.forEach((it, i) => it.fields.forEach(f => {
+    const el = document.getElementById(`s${si}_${i}_${f}`);
+    const v = saved[it.m.name + '|' + f];
+    if(el && v !== undefined) el.value = v;
+  })));
+  updateGroupBtn();
+}
 function generateFullTest(){
   const items = MAMMALS.filter(m => activeLabs.has(m.lab) && m.photos.length > 0).map(m => {
     const fields = ['name'];
@@ -853,7 +875,10 @@ function generateFullTest(){
     if(m.order) fields.push('order');
     return { m, photos:m.photos, fields };
   });
-  const mixed = shuffle(items);
+  // random order, or grouped so related animals sit next to each other (Order, then Family, then name)
+  const mixed = fullOrder === 'grouped'
+    ? items.sort((a, b) => a.m.order.localeCompare(b.m.order) || a.m.family.localeCompare(b.m.family) || a.m.name.localeCompare(b.m.name))
+    : shuffle(items);
   stations = [];
   for(let i = 0; i < mixed.length; i += 10){
     const chunk = mixed.slice(i, i + 10);
@@ -866,10 +891,11 @@ function generateFullTest(){
   document.getElementById('gradeResult').textContent = '';
 }
 
-function generateCurrent(){
+function generateCurrent(reshuffle){
   if(testMode === 'full'){
     const filled = [...document.querySelectorAll('#stationsWrap input')].some(i => i.value.trim());
     if(filled && !confirm('Start a new shuffled full test? Your current answers will be cleared.')) return;
+    if(reshuffle){ fullOrder = 'shuffled'; updateGroupBtn(); }
     generateFullTest();
   } else generateTest();
 }
